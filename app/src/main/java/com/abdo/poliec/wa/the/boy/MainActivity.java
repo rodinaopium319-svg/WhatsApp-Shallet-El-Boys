@@ -68,6 +68,32 @@ public class MainActivity extends Activity {
             + "if(m.getAttribute('content')!==c){m.setAttribute('content',c);}}catch(e){}}"
             + "fix();setTimeout(fix,400);setTimeout(fix,1500);setTimeout(fix,4000);})()";
 
+    /* Telegram's shell opens a person's profile in a column on the left edge.
+       WhatsApp Web renders the same panel in its right-hand drawer, so this
+       pins that drawer to the left edge once it appears. It only ever touches
+       the element WhatsApp itself tags as drawer-right; if the tag is missing
+       or the panel is already pinned, it does nothing. */
+    private static final String PROFILE_LEFT_JS =
+            "(function(){if(window.__wlLeft)return;window.__wlLeft=1;"
+            + "function fix(){try{var d=document.querySelector('[data-testid=\"drawer-right\"]');"
+            + "if(!d)return;"
+            + "if(d.__wlLeft&&getComputedStyle(d).position==='fixed')return;"
+            + "var r=d.getBoundingClientRect();"
+            + "if(!(r.width>120&&r.height>100)){d.__wlLeft=0;return;}"
+            + "var w=Math.round(r.width);"
+            + "var s=d.style;"
+            + "s.setProperty('position','fixed','important');"
+            + "s.setProperty('left','0','important');s.setProperty('right','auto','important');"
+            + "s.setProperty('top','0','important');s.setProperty('bottom','0','important');"
+            + "s.setProperty('height','100%','important');s.setProperty('width',w+'px','important');"
+            + "s.setProperty('transform','none','important');"
+            + "s.setProperty('z-index','300','important');"
+            + "s.setProperty('box-shadow','0 0 24px rgba(0,0,0,.35)','important');"
+            + "d.__wlLeft=1;}catch(e){}}"
+            + "var t=0;function soon(){clearTimeout(t);t=setTimeout(fix,60);}"
+            + "new MutationObserver(soon).observe(document.documentElement,{childList:true,subtree:true});"
+            + "fix();})()";
+
     private static final int REQ_FILE = 1001;
 
     private WebView web;
@@ -277,11 +303,13 @@ public class MainActivity extends Activity {
             @Override
             public void onPageCommitVisible(WebView v, String url) {
                 v.evaluateJavascript(VIEWPORT_FIX_JS, null);
+                v.evaluateJavascript(PROFILE_LEFT_JS, null);
             }
 
             @Override
             public void onPageFinished(WebView v, String url) {
                 v.evaluateJavascript(VIEWPORT_FIX_JS, null);
+                v.evaluateJavascript(PROFILE_LEFT_JS, null);
                 if (injectJs != null && injectJs.length() > 0) {
                     v.evaluateJavascript(injectJs, null);
                 }
