@@ -56,6 +56,18 @@ public class MainActivity extends Activity {
     private static final Pattern VIEWPORT_TAG =
             Pattern.compile("<meta[^>]+name=[\"']viewport[\"'][^>]*>", Pattern.CASE_INSENSITIVE);
 
+    /* WhatsApp does not always let the served HTML keep the wide viewport, and
+       Android then falls back to its default 980px layout, which renders the
+       page about twice as large as the شلة ذا بويز shell does. This rewrites the
+       viewport meta in the live page as well, which forces the 1920 layout. */
+    private static final String VIEWPORT_FIX_JS =
+            "(function(){var c='width=1920,maximum-scale=1,user-scalable=no,viewport-fit=cover';"
+            + "function fix(){try{var m=document.querySelector('meta[name=\"viewport\"]');"
+            + "if(!m){m=document.createElement('meta');m.setAttribute('name','viewport');"
+            + "(document.head||document.documentElement).appendChild(m);}"
+            + "if(m.getAttribute('content')!==c){m.setAttribute('content',c);}}catch(e){}}"
+            + "fix();setTimeout(fix,400);setTimeout(fix,1500);setTimeout(fix,4000);})()";
+
     private static final int REQ_FILE = 1001;
 
     private WebView web;
@@ -263,7 +275,13 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageCommitVisible(WebView v, String url) {
+                v.evaluateJavascript(VIEWPORT_FIX_JS, null);
+            }
+
+            @Override
             public void onPageFinished(WebView v, String url) {
+                v.evaluateJavascript(VIEWPORT_FIX_JS, null);
                 if (injectJs != null && injectJs.length() > 0) {
                     v.evaluateJavascript(injectJs, null);
                 }
