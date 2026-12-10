@@ -53,13 +53,14 @@ jobs:
           name: WhatsApp Shallet El Boys
           files: dist/*.apk
 
-      - name: Commit the unpacked source
+      - name: Tidy the repository
         run: |
-          if ls *.zip >/dev/null 2>&1; then
-            rm -f *.zip
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git commit -m "Add app source" || echo "nothing to commit"
-            git push
-          fi
+          rm -f *.zip
+          rm -rf .gradle dist
+          printf '.gradle/\ndist/\n*.zip\n' > .gitignore
+          git rm -r --cached --ignore-unmatch .gradle dist >/dev/null 2>&1 || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add app source" || echo "nothing to commit"
+          git push
