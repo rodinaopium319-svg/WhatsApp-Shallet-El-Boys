@@ -16,6 +16,9 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
@@ -68,28 +71,35 @@ public class MainActivity extends Activity {
             + "if(m.getAttribute('content')!==c){m.setAttribute('content',c);}}catch(e){}}"
             + "fix();setTimeout(fix,400);setTimeout(fix,1500);setTimeout(fix,4000);})()";
 
-    /* Telegram's shell opens a person's profile in a column on the left edge.
-       WhatsApp Web renders the same panel in its right-hand drawer, so this
-       pins that drawer to the left edge once it appears. It only ever touches
-       the element WhatsApp itself tags as drawer-right; if the tag is missing
-       or the panel is already pinned, it does nothing. */
+    /* Telegram's shell opens a person's profile as its own column on the left
+       edge: the conversation keeps its width beside it instead of being covered.
+       WhatsApp draws that panel as a drawer that floats over the conversation,
+       so this pins the drawer to the left edge and reserves the same width on
+       the conversation column. It only touches the element WhatsApp tags as
+       drawer-right and the conversation container; if either is missing it
+       does nothing. */
     private static final String PROFILE_LEFT_JS =
             "(function(){if(window.__wlLeft)return;window.__wlLeft=1;"
-            + "function fix(){try{var d=document.querySelector('[data-testid=\"drawer-right\"]');"
-            + "if(!d)return;"
-            + "if(d.__wlLeft&&getComputedStyle(d).position==='fixed')return;"
+            + "var W=0,reserved=false;"
+            + "function conv(){return document.querySelector('#main')"
+            + "||document.querySelector('[data-testid=\"conversation-panel-wrapper\"]');}"
+            + "function unpin(m){try{if(m){m.style.removeProperty('margin-left');}}catch(e){}}"
+            + "function fix(){try{"
+            + "var d=document.querySelector('[data-testid=\"drawer-right\"]');"
+            + "var m=conv();"
+            + "if(!d){if(reserved){unpin(m);reserved=false;}return;}"
             + "var r=d.getBoundingClientRect();"
-            + "if(!(r.width>120&&r.height>100)){d.__wlLeft=0;return;}"
-            + "var w=Math.round(r.width);"
+            + "if(!(r.width>120&&r.height>100)){if(reserved){unpin(m);reserved=false;}return;}"
+            + "if(!d.__wlCol){W=Math.round(r.width);d.__wlCol=1;}"
             + "var s=d.style;"
             + "s.setProperty('position','fixed','important');"
             + "s.setProperty('left','0','important');s.setProperty('right','auto','important');"
             + "s.setProperty('top','0','important');s.setProperty('bottom','0','important');"
-            + "s.setProperty('height','100%','important');s.setProperty('width',w+'px','important');"
+            + "s.setProperty('height','100%','important');s.setProperty('width',W+'px','important');"
             + "s.setProperty('transform','none','important');"
             + "s.setProperty('z-index','300','important');"
-            + "s.setProperty('box-shadow','0 0 24px rgba(0,0,0,.35)','important');"
-            + "d.__wlLeft=1;}catch(e){}}"
+            + "if(m&&W>0){m.style.setProperty('margin-left',W+'px','important');reserved=true;}"
+            + "}catch(e){}}"
             + "var t=0;function soon(){clearTimeout(t);t=setTimeout(fix,60);}"
             + "new MutationObserver(soon).observe(document.documentElement,{childList:true,subtree:true});"
             + "fix();})()";
@@ -178,6 +188,68 @@ public class MainActivity extends Activity {
         }
     }
 
+    /* Auto-typers and external keyboards commit through the input connection.
+       WhatsApp rebuilds its composer node while text arrives, which leaves the
+       connection pointing at a node the page already threw away and the next
+       characters are dropped. Every commit re-arms a short, throttled re-attach
+       so the connection follows the live node without interrupting a burst. */
+    private void afterEdit() {
+        if (web == null) {
+            return;
+        }
+        web.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                nudgeIme();
+            }
+        }, 150L);
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+        InputConnection ic = super.onCreateInputConnection(outAttrs);
+        if (ic == null) {
+            return null;
+        }
+        outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_FULLSCREEN;
+        return new InputConnectionWrapper(ic, false) {
+            @Override
+            public boolean commitText(CharSequence text, int newCursorPosition) {
+                boolean ok = super.commitText(text, newCursorPosition);
+                afterEdit();
+                return ok;
+            }
+
+            @Override
+            public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                boolean ok = super.setComposingText(text, newCursorPosition);
+                afterEdit();
+                return ok;
+            }
+
+            @Override
+            public boolean finishComposingText() {
+                boolean ok = super.finishComposingText();
+                afterEdit();
+                return ok;
+            }
+
+            @Override
+            public boolean deleteSurroundingText(int beforeLength, int afterLength) {
+                boolean ok = super.deleteSurroundingText(beforeLength, afterLength);
+                afterEdit();
+                return ok;
+            }
+
+            @Override
+            public boolean sendKeyEvent(KeyEvent event) {
+                boolean ok = super.sendKeyEvent(event);
+                afterEdit();
+                return ok;
+            }
+        };
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         boolean handled = super.dispatchTouchEvent(ev);
@@ -190,6 +262,27 @@ public class MainActivity extends Activity {
             }, 120);
         }
         return handled;
+    }
+
+    /* The paired session lives in the WebView's cookie and storage jars on
+       disk. Flush them whenever the app leaves the foreground so a kill or a
+       restart never costs him the pairing. */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -236,6 +329,15 @@ public class MainActivity extends Activity {
         cm.setAcceptThirdPartyCookies(web, true);
 
         web.setBackgroundColor(0xFF0A0A0E);
+        web.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN && !v.hasFocus()) {
+                    v.requestFocus();
+                }
+                return false;
+            }
+        });
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
         web.requestFocus();
