@@ -1,0 +1,38 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.abdo.poliec.wa.the.boy.app-mergeReleaseResources-2:/values/values.xml",
+            "map": [
+                {
+                    "source": "/home/runner/work/WhatsApp-Shallet-El-Boys/WhatsApp-Shallet-El-Boys/app/src/main/res/values/styles.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "10",
+                        "endColumns": "12",
+                        "endOffsets": "596"
+                    },
+                    "to": {
+                        "startLines": "3",
+                        "startColumns": "4",
+                        "startOffsets": "111",
+                        "endLines": "11",
+                        "endColumns": "12",
+                        "endOffsets": "652"
+                    }
+                },
+                {
+                    "source": "/home/runner/work/WhatsApp-Shallet-El-Boys/WhatsApp-Shallet-El-Boys/app/src/main/res/values/strings.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "55",
+                        "endOffsets": "106"
+                    }
+                }
+            ]
+        }
+    ]
+}

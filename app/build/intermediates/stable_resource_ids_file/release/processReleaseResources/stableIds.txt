@@ -1,0 +1,5 @@
+com.abdo.poliec.wa.the.boy:string/app_name = 0x7f040000
+com.abdo.poliec.wa.the.boy:raw/inject = 0x7f030000
+com.abdo.poliec.wa.the.boy:style/AppTheme = 0x7f050000
+com.abdo.poliec.wa.the.boy:mipmap/ic_launcher = 0x7f020000
+com.abdo.poliec.wa.the.boy:drawable/wallpaper = 0x7f010000

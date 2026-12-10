@@ -1,0 +1,391 @@
+package com.abdo.poliec.wa.the.boy;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class MainActivity extends Activity {
+
+    private static final String START_URL = "https://web.whatsapp.com/";
+    private static final String WA_HOST = "web.whatsapp.com";
+
+    /* Same desktop identity the شلة ذا بويز shell uses, so WhatsApp serves its
+       own desktop build instead of its mobile one. */
+    private static final String UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+    /* Exactly what WhatsApp's page carries today. The wide rewrite is what makes
+       the WebView lay the page out at desktop width instead of phone width. */
+    private static final String VIEWPORT_MOBILE =
+            "width=device-width,initial-scale=1,maximum-scale=2,shrink-to-fit=no";
+    private static final String DESKTOP_VIEWPORT =
+            "width=1920,maximum-scale=1,user-scalable=no,viewport-fit=cover";
+    private static final Pattern VIEWPORT_TAG =
+            Pattern.compile("<meta[^>]+name=[\"']viewport[\"'][^>]*>", Pattern.CASE_INSENSITIVE);
+
+    private static final int REQ_FILE = 1001;
+
+    private WebView web;
+    private String injectJs = "";
+    private long lastImeAt = 0L;
+    private ValueCallback<Uri[]> fileCallback;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        injectJs = readRaw(R.raw.inject);
+        buildUi();
+        setupWeb();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        web.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                goImmersive();
+            }
+        }, 300);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void goImmersive() {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            w.setDecorFitsSystemWindows(false);
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                c.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            w.getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            goImmersive();
+            if (web != null) {
+                web.requestFocus();
+            }
+            nudgeIme();
+        }
+    }
+
+    /* Keyboard apps that type through the input connection (auto-typers run as
+       a keyboard) only reach the composer while the WebView holds a live input
+       connection. Re-attaching it after every tap, resume and window focus is
+       what makes their commits land. */
+    private void nudgeIme() {
+        if (web == null) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - lastImeAt < 400L) {
+            return;
+        }
+        lastImeAt = now;
+        try {
+            InputMethodManager imm =
+                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.restartInput(web);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        boolean handled = super.dispatchTouchEvent(ev);
+        if (ev.getActionMasked() == MotionEvent.ACTION_UP && web != null) {
+            web.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    nudgeIme();
+                }
+            }, 120);
+        }
+        return handled;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        goImmersive();
+        nudgeIme();
+    }
+
+    private int dp(float v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics()));
+    }
+
+    private void buildUi() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF0A0A0E);
+        web = new WebView(this);
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+    }
+
+    @SuppressWarnings("SetJavaScriptEnabled")
+    private void setupWeb() {
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setTextZoom(100);
+        s.setUserAgentString(UA);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setSupportMultipleWindows(false);
+
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(web, true);
+
+        web.setBackgroundColor(0xFF0A0A0E);
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        web.requestFocus();
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
+                try {
+                    String url = request.getUrl().toString();
+                    if (request.isForMainFrame() && url.startsWith("https://" + WA_HOST)) {
+                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(20000);
+                        c.setRequestProperty("User-Agent", UA);
+                        c.setRequestProperty("Accept-Encoding", "identity");
+                        String ck = CookieManager.getInstance().getCookie(url);
+                        if (ck != null && ck.length() > 0) {
+                            c.setRequestProperty("Cookie", ck);
+                        }
+                        InputStream in = c.getInputStream();
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            bo.write(buf, 0, n);
+                        }
+                        in.close();
+                        c.disconnect();
+                        String html = new String(bo.toByteArray(), "UTF-8");
+                        String patched = html;
+                        if (patched.contains(VIEWPORT_MOBILE)) {
+                            patched = patched.replace(VIEWPORT_MOBILE, DESKTOP_VIEWPORT);
+                        } else {
+                            Matcher m = VIEWPORT_TAG.matcher(patched);
+                            if (m.find()) {
+                                patched = m.replaceFirst(
+                                        "<meta name=\"viewport\" content=\"" + DESKTOP_VIEWPORT + "\">");
+                            }
+                        }
+                        if (!patched.equals(html)) {
+                            return new WebResourceResponse("text/html", "utf-8",
+                                    new ByteArrayInputStream(patched.getBytes("UTF-8")));
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                return null;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                String host = u.getHost() == null ? "" : u.getHost();
+                if (host.equals(WA_HOST) || host.endsWith(".whatsapp.com")
+                        || host.endsWith(".whatsapp.net")) {
+                    return false;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                if (injectJs != null && injectJs.length() > 0) {
+                    v.evaluateJavascript(injectJs, null);
+                }
+                v.requestFocus();
+                nudgeIme();
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        request.grant(request.getResources());
+                    }
+                });
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb,
+                                             FileChooserParams params) {
+                if (fileCallback != null) {
+                    fileCallback.onReceiveValue(null);
+                }
+                fileCallback = cb;
+                try {
+                    startActivityForResult(params.createIntent(), REQ_FILE);
+                    return true;
+                } catch (Throwable t) {
+                    fileCallback = null;
+                    return false;
+                }
+            }
+        });
+
+        web.loadUrl(START_URL);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_FILE) {
+            if (fileCallback != null) {
+                fileCallback.onReceiveValue(
+                        WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+                fileCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    /* The page owns sending: WhatsApp's composer sends on Enter. This only arms
+       a single check for the case where the key never reached the page. */
+    private void armFallbackViaJs() {
+        if (web == null) {
+            return;
+        }
+        web.evaluateJavascript(
+                "(function(){try{return (window.__abdoEnterFallback"
+                + "?window.__abdoEnterFallback('native'):'no-hook');}catch(err){return 'err:'+err;}})()",
+                null);
+    }
+
+    private static boolean isSendKey(int code) {
+        return code == KeyEvent.KEYCODE_ENTER
+                || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                || code == KeyEvent.KEYCODE_DPAD_CENTER;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        /* Tab never reaches the WebView, so it cannot move DOM focus onto one
+           of the page's buttons. Consumed here, before any navigation happens. */
+        if (e.getKeyCode() == KeyEvent.KEYCODE_TAB) {
+            return true;
+        }
+        if (isSendKey(e.getKeyCode()) && !e.isShiftPressed()
+                && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+            if (web != null && !web.hasFocus()) {
+                web.requestFocus();
+            }
+            armFallbackViaJs();
+            /* Never swallow the key: the WebView still gets it, so WhatsApp's
+               own Enter handling keeps its chance. The JS send checks for an
+               empty composer, so it cannot double send. */
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    private String readRaw(int id) {
+        try {
+            InputStream in = getResources().openRawResource(id);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            in.close();
+            return new String(out.toByteArray(), "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) {
+            web.goBack();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) {
+            ((ViewGroup) web.getParent()).removeView(web);
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+}

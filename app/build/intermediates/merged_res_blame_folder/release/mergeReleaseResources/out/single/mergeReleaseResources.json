@@ -1,0 +1,30 @@
+[
+    {
+        "merged": "com.abdo.poliec.wa.the.boy.app-release-4:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "com.abdo.poliec.wa.the.boy.app-main-5:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.abdo.poliec.wa.the.boy.app-release-4:/drawable_wallpaper.xml.flat",
+        "source": "com.abdo.poliec.wa.the.boy.app-main-5:/drawable/wallpaper.xml"
+    },
+    {
+        "merged": "com.abdo.poliec.wa.the.boy.app-release-4:/raw_inject.js.flat",
+        "source": "com.abdo.poliec.wa.the.boy.app-main-5:/raw/inject.js"
+    },
+    {
+        "merged": "com.abdo.poliec.wa.the.boy.app-release-4:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "com.abdo.poliec.wa.the.boy.app-main-5:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.abdo.poliec.wa.the.boy.app-release-4:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "com.abdo.poliec.wa.the.boy.app-main-5:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.abdo.poliec.wa.the.boy.app-release-4:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "com.abdo.poliec.wa.the.boy.app-main-5:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.abdo.poliec.wa.the.boy.app-release-4:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "com.abdo.poliec.wa.the.boy.app-main-5:/mipmap-xxhdpi/ic_launcher.png"
+    }
+]
