@@ -206,51 +206,6 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
-        InputConnection ic = super.onCreateInputConnection(outAttrs);
-        if (ic == null) {
-            return null;
-        }
-        outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_FULLSCREEN;
-        return new InputConnectionWrapper(ic, false) {
-            @Override
-            public boolean commitText(CharSequence text, int newCursorPosition) {
-                boolean ok = super.commitText(text, newCursorPosition);
-                afterEdit();
-                return ok;
-            }
-
-            @Override
-            public boolean setComposingText(CharSequence text, int newCursorPosition) {
-                boolean ok = super.setComposingText(text, newCursorPosition);
-                afterEdit();
-                return ok;
-            }
-
-            @Override
-            public boolean finishComposingText() {
-                boolean ok = super.finishComposingText();
-                afterEdit();
-                return ok;
-            }
-
-            @Override
-            public boolean deleteSurroundingText(int beforeLength, int afterLength) {
-                boolean ok = super.deleteSurroundingText(beforeLength, afterLength);
-                afterEdit();
-                return ok;
-            }
-
-            @Override
-            public boolean sendKeyEvent(KeyEvent event) {
-                boolean ok = super.sendKeyEvent(event);
-                afterEdit();
-                return ok;
-            }
-        };
-    }
-
-    @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         boolean handled = super.dispatchTouchEvent(ev);
         if (ev.getActionMasked() == MotionEvent.ACTION_UP && web != null) {
@@ -297,10 +252,63 @@ public class MainActivity extends Activity {
                 getResources().getDisplayMetrics()));
     }
 
+    /* The composer connection has to be wrapped on the WebView itself, so the
+       wrapper follows every connection the view creates. */
+    private class ShellWebView extends WebView {
+        ShellWebView(Context context) {
+            super(context);
+        }
+
+        @Override
+        public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+            InputConnection ic = super.onCreateInputConnection(outAttrs);
+            if (ic == null) {
+                return null;
+            }
+            outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_FULLSCREEN;
+            return new InputConnectionWrapper(ic, false) {
+                @Override
+                public boolean commitText(CharSequence text, int newCursorPosition) {
+                    boolean ok = super.commitText(text, newCursorPosition);
+                    afterEdit();
+                    return ok;
+                }
+
+                @Override
+                public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                    boolean ok = super.setComposingText(text, newCursorPosition);
+                    afterEdit();
+                    return ok;
+                }
+
+                @Override
+                public boolean finishComposingText() {
+                    boolean ok = super.finishComposingText();
+                    afterEdit();
+                    return ok;
+                }
+
+                @Override
+                public boolean deleteSurroundingText(int beforeLength, int afterLength) {
+                    boolean ok = super.deleteSurroundingText(beforeLength, afterLength);
+                    afterEdit();
+                    return ok;
+                }
+
+                @Override
+                public boolean sendKeyEvent(KeyEvent event) {
+                    boolean ok = super.sendKeyEvent(event);
+                    afterEdit();
+                    return ok;
+                }
+            };
+        }
+    }
+
     private void buildUi() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF0A0A0E);
-        web = new WebView(this);
+        web = new ShellWebView(this);
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
