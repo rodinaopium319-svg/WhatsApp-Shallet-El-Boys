@@ -27,6 +27,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Restore signing key
+        run: |
+          if [ -f keystore.b64 ]; then
+            base64 -d keystore.b64 > keystore.jks
+            echo "signing key restored"
+          fi
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
